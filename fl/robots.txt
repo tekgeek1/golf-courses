@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://tekgeek1.github.io/golf-courses/fl/sitemap.xml
