@@ -1,0 +1,44 @@
+name: Rebuild course pages
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch verified courses
+        run: python3 .build/fetch.py /tmp/rows
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      - name: Build
+        run: |
+          mkdir -p rows && rm -rf rows/* && cp /tmp/rows/*.json rows/
+          OUT=/tmp/out python3 .build/build.py | head -3
+      - name: Sanity check
+        run: |
+          new=$(find /tmp/out -name '*.html' | wc -l)
+          old=$(git ls-files '*.html' | grep -v '^google' | wc -l)
+          echo "pages: old=$old new=$new"
+          if [ "$new" -lt $((old * 95 / 100)) ]; then echo "page count dropped more than 5%, refusing to publish"; exit 1; fi
+      - name: Sync and push
+        run: |
+          rm -rf rows
+          for d in $(git ls-files | grep -E '^[a-z]{2}/' | cut -d/ -f1 | sort -u); do git rm -rq --ignore-unmatch "$d"; done
+          git rm -q --ignore-unmatch index.html sitemap.xml sitemap-home.xml robots.txt
+          cp -R /tmp/out/* .
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git config user.name "course-pages-bot"; git config user.email "bot@users.noreply.github.com"
+          git commit -qm "Rebuild course pages"
+          git push
+          echo changed=1 >> $GITHUB_ENV
+      - name: Trigger Pages build
+        if: ${{ env.changed == '1' }}
+        run: gh api -X POST repos/${{ github.repository }}/pages/builds
+        env:
+          GH_TOKEN: ${{ github.token }}
