@@ -1,7 +1,7 @@
 name: Rebuild course pages
 on:
   schedule:
-    - cron: '23 9 * * *'
+    - cron: '23 14 * * *'
   workflow_dispatch:
 permissions:
   contents: write
